@@ -10,6 +10,7 @@ import {
   deleteSession,
   SESSION_MAX_AGE,
 } from "./sessions.js";
+import { listAccountExercises } from "./account-exercises.js";
 
 const app = express();
 app.use(express.json({ limit: "10kb" }));
@@ -150,6 +151,26 @@ app.post("/api/auth/logout", async (req, res) => {
 });
 app.get("/api/health", (req, res) => {
   res.status(200).json({ status: "ok" });
+});
+
+app.use("/api/account/exercises", async (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+
+  const googleUserId = await getSessionUserId(req.cookies.workout_session);
+
+  if (!googleUserId) {
+    return res
+      .status(401)
+      .json({ message: "Sign in to access your exercise library." });
+  }
+
+  res.locals.googleUserId = googleUserId;
+  next();
+});
+
+app.get("/api/account/exercises", async (req, res) => {
+  const exercises = await listAccountExercises(res.locals.googleUserId);
+  return res.json(exercises);
 });
 
 app.get("/api/exercises", async (req, res) => {
