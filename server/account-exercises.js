@@ -41,3 +41,23 @@ export async function listAccountExercises(googleUserId) {
 
   return result.rows;
 }
+
+export async function createAccountExercise(googleUserId, name) {
+  await ensureAccountExerciseLibrary(googleUserId);
+
+  const result = await database.execute({
+    sql: "INSERT INTO account_exercises (google_user_id, name) VALUES (?, ?)",
+    args: [googleUserId, name],
+  });
+
+  return { id: Number(result.lastInsertRowid), name };
+}
+
+export async function deleteAccountExercise(googleUserId, id) {
+  const result = await database.execute({
+    sql: "DELETE FROM account_exercises WHERE id = ? AND google_user_id = ?",
+    args: [id, googleUserId],
+  });
+
+  return result.rowsAffected === 1;
+}
