@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import GoogleSignIn from "./GoogleSignIn";
 
-export default function AccountControls({ clientId }) {
-  const [signedIn, setSignedIn] = useState(null);
+export default function AccountControls({
+  clientId,
+  sessionStatus,
+  onSessionChange,
+}) {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [error, setError] = useState("");
 
@@ -22,19 +25,25 @@ export default function AccountControls({ clientId }) {
           throw new Error("Invalid session response.");
         }
 
-        if (!controller.signal.aborted) setSignedIn(session.signedIn);
+        if (!controller.signal.aborted) {
+          onSessionChange(session.signedIn ? "account" : "guest");
+        }
       } catch {
         if (!controller.signal.aborted) {
           setError("Could not check your session. Refresh to try again.");
+          onSessionChange("unavailable");
         }
       }
     }
 
     checkSession();
     return () => controller.abort();
-  }, []);
+  }, [onSessionChange]);
 
-  const handleSignedIn = useCallback(() => setSignedIn(true), []);
+  const handleSignedIn = useCallback(
+    () => onSessionChange("account"),
+    [onSessionChange],
+  );
 
   async function handleSignOut() {
     setIsSigningOut(true);
@@ -45,7 +54,7 @@ export default function AccountControls({ clientId }) {
 
       if (response.status !== 204) throw new Error("Sign-out failed.");
 
-      setSignedIn(false);
+      onSessionChange("guest");
     } catch {
       setError("Could not sign out. Try again.");
     } finally {
@@ -53,11 +62,11 @@ export default function AccountControls({ clientId }) {
     }
   }
 
-  if (signedIn === null) {
+  if (sessionStatus === "checking" || sessionStatus === "unavailable") {
     return <small role="status">{error || "Checking session…"}</small>;
   }
 
-  if (!signedIn) {
+  if (sessionStatus === "guest") {
     return <GoogleSignIn clientId={clientId} onSignedIn={handleSignedIn} />;
   }
 

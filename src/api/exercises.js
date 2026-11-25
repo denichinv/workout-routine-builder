@@ -1,10 +1,15 @@
-export async function fetchExercises(signal) {
-  const response = await fetch("/api/exercises", { signal });
+function exercisesPath(personal) {
+  return personal ? "/api/account/exercises" : "/api/exercises";
+}
+export async function fetchExercises(signal, personal = false) {
+  const response = await fetch(exercisesPath(personal), { signal });
 
+  if (personal && response.status === 401) {
+    throw new Error("Your session expired. Refresh to sign in again.");
+  }
   if (!response.ok) {
     throw new Error("Could not load exercises. Please try again.");
   }
-
   const exercises = await response.json();
 
   if (
@@ -23,8 +28,8 @@ export async function fetchExercises(signal) {
   return exercises;
 }
 
-export async function createExercise(name) {
-  const response = await fetch("/api/exercises", {
+export async function createExercise(name, personal = false) {
+  const response = await fetch(exercisesPath(personal), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -42,20 +47,16 @@ export async function createExercise(name) {
 
   return response.json();
 }
-
 export async function importExercises(exercises, signal) {
   const response = await fetch("/api/exercises/import", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ exercises }),
     signal,
   });
 
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-
     throw new Error(
       error?.message || "Could not import exercises. Please try again.",
     );
@@ -64,14 +65,13 @@ export async function importExercises(exercises, signal) {
   return response.json();
 }
 
-export async function deleteExercise(id) {
-  const response = await fetch(`/api/exercises/${id}`, {
+export async function deleteExercise(id, personal = false) {
+  const response = await fetch(`${exercisesPath(personal)}/${id}`, {
     method: "DELETE",
   });
 
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-
     throw new Error(
       error?.message || "Could not delete exercise. Please try again.",
     );

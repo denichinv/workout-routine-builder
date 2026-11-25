@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 export default function ExerciseList({
+  title = "Exercise Library",
   exercises,
   onAddExercise,
   onAddCustomExercise,
@@ -80,7 +81,7 @@ export default function ExerciseList({
       <div className="panel-heading">
         <div>
           <p className="eyebrow">CHOOSE YOUR MOVEMENTS</p>
-          <h2 id="library-title">Exercise Library</h2>
+          <h2 id="library-title">{title}</h2>
         </div>
         <span className="count-label">{exercises.length}</span>
       </div>
