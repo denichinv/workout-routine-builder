@@ -1,43 +1,47 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Planner from "./components/Planner";
-import ExerciseList from "./components/ExerciseList";
-import {
-  fetchExercises,
-  importExercises,
-  createExercise,
-  deleteExercise,
-} from "./api/exercises.js";
+import ExerciseLibrary from "./components/ExerciseLibrary";
 import AccountControls from "./components/AccountControls";
+import useWeeklyPlan from "./useWeeklyPlan.js";
+
 function App({ googleClientId }) {
-  // define state and load local storage
-  const [exercises, setExercises] = useState([]);
-  const [isLoadingExercises, setIsLoadingExercises] = useState(true);
-  const [exercisesError, setExercisesError] = useState("");
+  const [sessionStatus, setSessionStatus] = useState(
+    googleClientId ? "checking" : "guest",
+  );
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [libraryRevision, setLibraryRevision] = useState(0);
 
-  const [exerciseRequest, setExerciseRequest] = useState(0);
+  const {
+    routine,
+    updateRoutine,
+    resetAccountPlan,
+    reloadPlan,
+    discardChanges,
+    retrySave,
+    dirty,
+    invalid,
+    isSaving,
+    loadError,
+    saveProblem,
+  } = useWeeklyPlan(sessionStatus);
 
-  const [routine, setRoutine] = useState(() => {
-    const saved = localStorage.getItem("weekly-plan");
-    return saved
-      ? JSON.parse(saved)
-      : {
-          Monday: [],
-          Tuesday: [],
-          Wednesday: [],
-          Thursday: [],
-          Friday: [],
-          Saturday: [],
-          Sunday: [],
-        };
-  });
+  const isAccount = sessionStatus === "account";
+  const canEdit = routine !== null && !isSigningOut;
 
+  const handleSessionChange = useCallback(
+    (status) => {
+      if (status !== "account") resetAccountPlan();
+      setSessionStatus(status);
+    },
+    [resetAccountPlan],
+  );
   // functions
   const handleRoutineChange = (day, index, field, value) => {
-    setRoutine((prev) => {
+    updateRoutine((prev) => {
       const updatedDay = [...prev[day]];
       updatedDay[index] = {
         ...updatedDay[index],
-        [field]: Number(value),
+        [field]: value === "" ? "" : Number(value),
       };
       return {
         ...prev,
@@ -53,85 +57,49 @@ function App({ googleClientId }) {
       reps: 10,
     };
 
-    setRoutine((prev) => ({
+    updateRoutine((prev) => ({
       ...prev,
       [day]: [...prev[day], newExercise],
     }));
   };
 
   const handleRemove = (day, index) => {
-    setRoutine((prev) => ({
+    updateRoutine((prev) => ({
       ...prev,
       [day]: prev[day].filter((_, i) => i !== index),
     }));
   };
 
-  const onDeleteExercise = async (id) => {
-    await deleteExercise(id);
+  function reloadAccountData() {
+    reloadPlan();
+    setLibraryRevision((revision) => revision + 1);
+  }
 
-    setExercises((previous) =>
-      previous.filter((exercise) => exercise.id !== id),
-    );
-  };
-
-  const onAddCustomExercise = async (name) => {
-    const newExercise = await createExercise(name);
-
-    setExercises((previous) => [...previous, newExercise]);
-  };
-  useEffect(() => {
-    const controller = new AbortController();
-
-    setIsLoadingExercises(true);
-    setExercisesError("");
-
-    async function loadExercises() {
-      try {
-        const saved = localStorage.getItem("custom-exercises");
-        const wasImported =
-          localStorage.getItem("exercise-library-imported") === "true";
-
-        let exercises;
-
-        if (saved !== null && !wasImported) {
-          exercises = await importExercises(
-            JSON.parse(saved),
-            controller.signal,
-          );
-
-          if (!controller.signal.aborted) {
-            localStorage.setItem("exercise-library-imported", "true");
-          }
-        } else {
-          exercises = await fetchExercises(controller.signal);
-        }
-
-        if (!controller.signal.aborted) {
-          setExercises(exercises);
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setExercisesError(error.message);
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsLoadingExercises(false);
-        }
-      }
-    }
-
-    loadExercises();
-
-    return () => controller.abort();
-  }, [exerciseRequest]);
-
-  useEffect(() => {
-    localStorage.setItem("weekly-plan", JSON.stringify(routine));
-  }, [routine]);
-  const trainingDays = Object.values(routine).filter(
+  const trainingDays = Object.values(routine ?? {}).filter(
     (day) => day.length > 0,
   ).length;
 
+  let planMessage = "Checking your session…";
+
+  if (sessionStatus === "unavailable") {
+    planMessage = "Refresh to load your weekly plan.";
+  }
+
+  if (isAccount) {
+    planMessage = "Saved to your account.";
+    if (!routine) planMessage = "Loading your weekly plan…";
+    if (dirty || isSaving) planMessage = "Saving your weekly plan…";
+    if (invalid) {
+      planMessage = "Enter whole numbers of at least 1 for sets and reps.";
+    }
+    if (saveProblem === "retry") {
+      planMessage = "Could not confirm that your plan was saved.";
+    }
+    if (saveProblem === "reload") {
+      planMessage = "Your saved plan or session changed.";
+    }
+    if (loadError) planMessage = loadError;
+  }
   return (
     <div className="app-shell">
       <a className="skip-link" href="#weekly-plan">
@@ -146,7 +114,16 @@ function App({ googleClientId }) {
           </span>
           WORKOUT<span className="wordmark-light"> / ROUTINE BUILDER</span>
         </div>
-        <AccountControls clientId={googleClientId} />
+        {googleClientId && (
+          <AccountControls
+            clientId={googleClientId}
+            sessionStatus={sessionStatus}
+            onSessionChange={handleSessionChange}
+            signOutBlocked={dirty || isSaving}
+            isSigningOut={isSigningOut}
+            setIsSigningOut={setIsSigningOut}
+          />
+        )}
       </header>
       <main>
         <section className="page-intro" aria-labelledby="page-title">
@@ -160,49 +137,77 @@ function App({ googleClientId }) {
           </div>
           <div className="week-summary">
             <strong>
-              {trainingDays}
+              {routine ? trainingDays : "–"}
               <span> / 7</span>
             </strong>
             <span>days planned</span>
           </div>
         </section>
         <div className="workspace">
-          {isLoadingExercises ? (
-            <section className="panel" aria-label="Exercise Library">
-              <div className="panel-heading">
-                <p role="status">Loading exercises…</p>
-              </div>
-            </section>
-          ) : exercisesError ? (
-            <section className="panel" aria-label="Exercise Library">
-              <div className="custom-exercise">
-                <p role="alert">{exercisesError}</p>
-                <button
-                  className="primary-button"
-                  onClick={() => setExerciseRequest((request) => request + 1)}
-                >
-                  Retry
-                </button>
-              </div>
-            </section>
-          ) : (
-            <ExerciseList
-              exercises={exercises}
-              onAddExercise={handleAddExercise}
-              onAddCustomExercise={onAddCustomExercise}
-              onDeleteExercise={onDeleteExercise}
-            />
-          )}
+          <ExerciseLibrary
+            key={`${sessionStatus}:${libraryRevision}`}
+            sessionStatus={sessionStatus}
+            onAddExercise={canEdit ? handleAddExercise : undefined}
+          />
           <Planner
             routine={routine}
+            disabled={!canEdit}
             handleRemove={handleRemove}
             onChange={handleRoutineChange}
-          />
+          >
+            {sessionStatus !== "guest" && (
+              <div className="custom-exercise">
+                <p role={loadError || saveProblem ? "alert" : "status"}>
+                  {planMessage}
+                </p>
+                {loadError && (
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={reloadAccountData}
+                  >
+                    Retry loading plan
+                  </button>
+                )}
+                {saveProblem === "retry" && (
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={retrySave}
+                  >
+                    Retry save
+                  </button>
+                )}
+                {saveProblem === "reload" && (
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={reloadAccountData}
+                  >
+                    Discard changes and reload plan
+                  </button>
+                )}
+                {!isSaving &&
+                  saveProblem !== "reload" &&
+                  (invalid || saveProblem) && (
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={discardChanges}
+                    >
+                      Discard unsaved changes
+                    </button>
+                  )}
+              </div>
+            )}
+          </Planner>
         </div>
       </main>
       <footer className="app-footer">
         <span>Plan. Train. Repeat.</span>
-        <span>Your workout data is saved automatically in your browser.</span>
+        {sessionStatus === "guest" && (
+          <span>Your workout data is saved automatically in your browser.</span>
+        )}
       </footer>
     </div>
   );

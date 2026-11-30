@@ -10,6 +10,12 @@ import {
   deleteSession,
   SESSION_MAX_AGE,
 } from "./sessions.js";
+import {
+  listAccountExercises,
+  createAccountExercise,
+  deleteAccountExercise,
+} from "./account-exercises.js";
+import accountWeeklyPlan from "./account-weekly-plan.js";
 
 const app = express();
 app.use(express.json({ limit: "10kb" }));
@@ -151,6 +157,71 @@ app.post("/api/auth/logout", async (req, res) => {
 app.get("/api/health", (req, res) => {
   res.status(200).json({ status: "ok" });
 });
+app.use("/api/account", async (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+
+  const googleUserId = await getSessionUserId(req.cookies.workout_session);
+
+  if (!googleUserId) {
+    return res
+      .status(401)
+      .json({ message: "Sign in to access your account data." });
+  }
+
+  const isWrite = req.method !== "GET" && req.method !== "HEAD";
+
+  if (isWrite && (!appOrigin || req.get("Origin") !== appOrigin)) {
+    return res.status(403).json({ message: "Origin not allowed." });
+  }
+
+  res.locals.googleUserId = googleUserId;
+  next();
+});
+
+app.use("/api/account/weekly-plan", accountWeeklyPlan);
+
+app.get("/api/account/exercises", async (req, res) => {
+  const exercises = await listAccountExercises(res.locals.googleUserId);
+  return res.json(exercises);
+});
+
+function parseExerciseName(value) {
+  if (typeof value !== "string") {
+    return { error: "Exercise name must be text." };
+  }
+
+  const name = value.trim();
+  if (name.length === 0 || name.length > 100) {
+    return {
+      error: "Exercise name must contain between 1 and 100 characters.",
+    };
+  }
+
+  return { name };
+}
+
+app.post("/api/account/exercises", async (req, res) => {
+  const { name, error } = parseExerciseName(req.body?.name);
+  if (error) return res.status(400).json({ message: error });
+
+  const exercise = await createAccountExercise(res.locals.googleUserId, name);
+  return res.status(201).json(exercise);
+});
+
+app.delete("/api/account/exercises/:id", async (req, res) => {
+  const id = Number(req.params.id);
+
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return res
+      .status(400)
+      .json({ message: "Exercise ID must be a positive integer." });
+  }
+
+  const deleted = await deleteAccountExercise(res.locals.googleUserId, id);
+  if (!deleted) return res.status(404).json({ message: "Exercise not found." });
+
+  return res.status(204).end();
+});
 
 app.get("/api/exercises", async (req, res) => {
   const result = await database.execute(
@@ -161,21 +232,8 @@ app.get("/api/exercises", async (req, res) => {
 });
 
 app.post("/api/exercises", async (req, res) => {
-  const name = req.body?.name;
-
-  if (typeof name !== "string") {
-    return res.status(400).json({
-      message: "Exercise name must be text.",
-    });
-  }
-
-  const trimmedName = name.trim();
-
-  if (trimmedName.length === 0 || trimmedName.length > 100) {
-    return res.status(400).json({
-      message: "Exercise name must contain between 1 and 100 characters.",
-    });
-  }
+  const { name: trimmedName, error } = parseExerciseName(req.body?.name);
+  if (error) return res.status(400).json({ message: error });
 
   const result = await database.execute({
     sql: "INSERT INTO exercises (name) VALUES (?)",
