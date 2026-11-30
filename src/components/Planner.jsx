@@ -1,5 +1,11 @@
-export default function Planner({ routine, handleRemove, onChange }) {
-  const totalExerciseCount = Object.values(routine).reduce(
+export default function Planner({
+  routine,
+  handleRemove,
+  onChange,
+  disabled = false,
+  children,
+}) {
+  const totalExerciseCount = Object.values(routine ?? {}).reduce(
     (count, exercises) => count + exercises.length,
     0,
   );
@@ -15,13 +21,16 @@ export default function Planner({ routine, handleRemove, onChange }) {
           <p className="eyebrow">THE WEEK AHEAD</p>
           <h2 id="planner-title">Weekly Plan</h2>
         </div>
-        <span className="count-label">
-          {totalExerciseCount}{" "}
-          {totalExerciseCount === 1 ? "exercise" : "exercises"}
-        </span>
+        {routine && (
+          <span className="count-label">
+            {totalExerciseCount}{" "}
+            {totalExerciseCount === 1 ? "exercise" : "exercises"}
+          </span>
+        )}
       </div>
+      {children}
       <div className="week-days">
-        {Object.entries(routine).map(([day, exercises]) => (
+        {Object.entries(routine ?? {}).map(([day, exercises]) => (
           <section
             key={day}
             className={`day-row ${exercises.length ? "day-planned" : ""}`}
@@ -54,6 +63,7 @@ export default function Planner({ routine, handleRemove, onChange }) {
                           type="number"
                           min="1"
                           value={ex.sets}
+                          disabled={disabled}
                           onChange={(e) =>
                             onChange(day, index, "sets", e.target.value)
                           }
@@ -69,6 +79,7 @@ export default function Planner({ routine, handleRemove, onChange }) {
                           type="number"
                           min="1"
                           value={ex.reps}
+                          disabled={disabled}
                           onChange={(e) =>
                             onChange(day, index, "reps", e.target.value)
                           }
@@ -76,6 +87,7 @@ export default function Planner({ routine, handleRemove, onChange }) {
                       </div>
                       <button
                         className="icon-button delete-button"
+                        disabled={disabled}
                         onClick={() => handleRemove(day, index)}
                         aria-label="Remove exercise"
                         title={`Remove ${ex.name} from ${day}`}

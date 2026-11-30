@@ -152,6 +152,7 @@ export default function ExerciseList({
               <select
                 aria-label={`Add ${ex.name} to day`}
                 defaultValue=""
+                disabled={!onAddExercise}
                 onChange={(e) => {
                   if (e.target.value) onAddExercise(e.target.value, ex);
                   e.target.value = "";

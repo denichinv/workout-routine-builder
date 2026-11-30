@@ -5,8 +5,10 @@ export default function AccountControls({
   clientId,
   sessionStatus,
   onSessionChange,
+  signOutBlocked,
+  isSigningOut,
+  setIsSigningOut,
 }) {
-  const [isSigningOut, setIsSigningOut] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -79,7 +81,7 @@ export default function AccountControls({
         type="button"
         className="primary-button"
         onClick={handleSignOut}
-        disabled={isSigningOut}
+        disabled={isSigningOut || signOutBlocked}
       >
         Sign out
       </button>

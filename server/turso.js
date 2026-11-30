@@ -51,4 +51,11 @@ await database.batch(
   ],
   "write",
 );
+
+await database.execute(`
+  CREATE TABLE IF NOT EXISTS account_weekly_plans (
+    google_user_id TEXT PRIMARY KEY NOT NULL,
+    routine_json TEXT NOT NULL CHECK (json_valid(routine_json))
+  )
+`);
 export default database;

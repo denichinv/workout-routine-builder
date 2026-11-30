@@ -15,6 +15,8 @@ import {
   createAccountExercise,
   deleteAccountExercise,
 } from "./account-exercises.js";
+import accountWeeklyPlan from "./account-weekly-plan.js";
+
 const app = express();
 app.use(express.json({ limit: "10kb" }));
 
@@ -155,8 +157,7 @@ app.post("/api/auth/logout", async (req, res) => {
 app.get("/api/health", (req, res) => {
   res.status(200).json({ status: "ok" });
 });
-
-app.use("/api/account/exercises", async (req, res, next) => {
+app.use("/api/account", async (req, res, next) => {
   res.set("Cache-Control", "no-store");
 
   const googleUserId = await getSessionUserId(req.cookies.workout_session);
@@ -164,10 +165,10 @@ app.use("/api/account/exercises", async (req, res, next) => {
   if (!googleUserId) {
     return res
       .status(401)
-      .json({ message: "Sign in to access your exercise library." });
+      .json({ message: "Sign in to access your account data." });
   }
 
-  const isWrite = req.method === "POST" || req.method === "DELETE";
+  const isWrite = req.method !== "GET" && req.method !== "HEAD";
 
   if (isWrite && (!appOrigin || req.get("Origin") !== appOrigin)) {
     return res.status(403).json({ message: "Origin not allowed." });
@@ -176,6 +177,8 @@ app.use("/api/account/exercises", async (req, res, next) => {
   res.locals.googleUserId = googleUserId;
   next();
 });
+
+app.use("/api/account/weekly-plan", accountWeeklyPlan);
 
 app.get("/api/account/exercises", async (req, res) => {
   const exercises = await listAccountExercises(res.locals.googleUserId);
